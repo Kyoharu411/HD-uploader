@@ -23,7 +23,7 @@ WhatsApp squashes videos that are too big or too long. SW HD prepares the video 
 | Target size | 7, 15, 30 or 60 MB per part |
 | Frame rate | Original (follows the video), 30 or 60 fps |
 | Part length | 30, 60 or 90 seconds |
-| Manual bitrate | Optional, in kbps. Overrides target size |
+| Manual bitrate | Optional, in kbps (up to 100000). Overrides target size |
 
 There is also a test button that makes four short clips at different bitrates, so you can post them to Status and see which ones WhatsApp leaves alone.
 
