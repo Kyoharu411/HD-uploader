@@ -48,9 +48,9 @@ function showReport(err) {
 }
 
 const bitrate = len => {
-  if (S.manual > 0) return Math.min(20000, Math.max(300, S.manual));
+  if (S.manual > 0) return Math.min(100000, Math.max(300, S.manual));
   const k = Math.floor(S.target * 8192 * 0.93 / len) - 128;
-  const cap = S.srcKbps ? Math.max(1500, Math.round(S.srcKbps * 0.95)) : 20000;
+  const cap = S.srcKbps ? Math.max(1500, Math.round(S.srcKbps * 1.25)) : 20000;
   return Math.max(400, Math.min(20000, cap, k));
 };
 const testJobs = () => [2000, 4000, 8000, 14000].map((kb, i) => ({
@@ -262,7 +262,7 @@ async function run(test) {
   $('#pv').pause();
   clearReport();
   S.manual = Math.max(0, parseInt($('#kbIn').value, 10) || 0);
-  if (S.manual > 20000) { S.manual = 20000; $('#kbIn').value = 20000; }
+  if (S.manual > 100000) { S.manual = 100000; $('#kbIn').value = 100000; }
   S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = '';
   S.logs = [];
   const parts = test ? testJobs() : plan();
