@@ -1,4 +1,4 @@
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const $ = s => document.querySelector(s);
 const S = {
   file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, manual: 0, total: 1,
@@ -48,9 +48,9 @@ function showReport(err) {
 }
 
 const bitrate = len => {
-  if (S.manual > 0) return Math.min(100000, Math.max(300, S.manual));
+  if (S.manual > 0) return Math.min(20000, Math.max(300, S.manual));
   const k = Math.floor(S.target * 8192 * 0.93 / len) - 128;
-  const cap = S.srcKbps ? Math.max(1500, Math.round(S.srcKbps * 1.25)) : 20000;
+  const cap = S.srcKbps ? Math.max(1500, Math.round(S.srcKbps * 0.95)) : 20000;
   return Math.max(400, Math.min(20000, cap, k));
 };
 const testJobs = () => [2000, 4000, 8000, 14000].map((kb, i) => ({
@@ -130,7 +130,7 @@ async function readSrcFps(ff, src) {
   S.logs = [];
   try { await ff.exec(['-hide_banner', '-i', src.path]); } catch (_) {}
   const m = /,\s*([\d.]+)\s*fps/.exec(S.logs.join('\n'));
-  S.autoFps = m && parseFloat(m[1]) >= 50 ? 60 : 30;
+  S.autoFps = m ? (parseFloat(m[1]) >= 50 ? 60 : 30) : 0;
 }
 async function detach(ff, src) {
   if (!ff || !src) return;
@@ -218,7 +218,7 @@ $('#file').addEventListener('change', async e => {
 
 const levels = () => {
   const L = [
-    { h: 1080, fps: S.fps || S.autoFps || 30, q: S.good },
+    { h: 1080, fps: S.fps ? (S.autoFps ? Math.min(S.fps, S.autoFps) : S.fps) : (S.autoFps || 30), q: S.good },
     { h: 720, fps: 30, q: 0 },
     { h: 540, fps: 30, q: 0 }
   ], seen = new Set();
@@ -262,7 +262,7 @@ async function run(test) {
   $('#pv').pause();
   clearReport();
   S.manual = Math.max(0, parseInt($('#kbIn').value, 10) || 0);
-  if (S.manual > 100000) { S.manual = 100000; $('#kbIn').value = 100000; }
+  if (S.manual > 20000) { S.manual = 20000; $('#kbIn').value = 20000; }
   S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = '';
   S.logs = [];
   const parts = test ? testJobs() : plan();
@@ -282,7 +282,7 @@ async function run(test) {
           if (!ff) {
             say(t(S.ff ? 'prep' : 'prepEngine'));
             ff = await load(); src = await attach(ff);
-            if (!S.fps) { await readSrcFps(ff, src); LV = levels(); }
+            await readSrcFps(ff, src); LV = levels();
           }
           S.lvl = LV[lv].label;
           say(p.tag ? t('workingTest', { tag: p.tag, lvl: LV[lv].label, kb }) : t('working', { i: p.i + 1, n: parts.length, lvl: LV[lv].label, kb }));
@@ -309,7 +309,7 @@ async function run(test) {
       }
       let data = await ff.readFile(name);
       const limit = S.target * 1048576 * 1.03;
-      for (let t = 0; t < 2 && !S.manual && !p.kb && data.length > limit && kb > 400; t++) {
+      for (let pass = 0; pass < 2 && !S.manual && !p.kb && data.length > limit && kb > 400; pass++) {
         kb = Math.max(400, Math.floor(kb * (S.target * 1048576) / data.length * 0.92));
         say(t('bigAgain', { i: p.i + 1, size: mb(data.length), kb }));
         S.cur.style.setProperty('--p', '0%');
