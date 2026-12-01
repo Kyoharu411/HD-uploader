@@ -48,7 +48,7 @@ function showReport(err) {
 }
 
 const bitrate = len => {
-  if (S.manual > 0) return Math.min(20000, Math.max(300, S.manual));
+  if (S.manual > 0) return Math.min(100000, Math.max(300, S.manual));
   const k = Math.floor(S.target * 8192 * 0.93 / len) - 128;
   const cap = S.srcKbps ? Math.max(1500, Math.round(S.srcKbps * 0.95)) : 20000;
   return Math.max(400, Math.min(20000, cap, k));
@@ -239,7 +239,7 @@ const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-c:v', 'libx264',
   '-preset', lvl.q ? 'veryfast' : 'superfast',
   '-profile:v', 'high',
-  '-level:v', lvl.fps > 30 ? '4.2' : '4.0',
+  '-level:v', kb > 20000 ? '5.1' : lvl.fps > 30 ? '4.2' : '4.0',
   '-g', String(lvl.fps * 2),
   '-bf', '2',
   '-deblock', '-1:-1',
@@ -262,7 +262,7 @@ async function run(test) {
   $('#pv').pause();
   clearReport();
   S.manual = Math.max(0, parseInt($('#kbIn').value, 10) || 0);
-  if (S.manual > 20000) { S.manual = 20000; $('#kbIn').value = 20000; }
+  if (S.manual > 100000) { S.manual = 100000; $('#kbIn').value = 100000; }
   S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = '';
   S.logs = [];
   const parts = test ? testJobs() : plan();
