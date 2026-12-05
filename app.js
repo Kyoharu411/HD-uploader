@@ -1,9 +1,57 @@
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const $ = s => document.querySelector(s);
 const S = {
   file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, manual: 0, total: 1,
   drop: ['pick', 'dropInit'], noMount: false, picking: false, probing: false, busy: false, cancel: false,
   ff: null, cur: null, lvl: '', logs: [], outUrls: []
+};
+
+const Store = {
+  dir: null,
+  async open() {
+    if (this.dir) return this.dir;
+    try {
+      const root = await navigator.storage.getDirectory();
+      this.dir = await root.getDirectoryHandle('results', { create: true });
+      if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    } catch (_) { this.dir = null; }
+    return this.dir;
+  },
+  async clear() {
+    const d = await this.open();
+    if (!d) return;
+    const names = [];
+    for await (const [name] of d.entries()) names.push(name);
+    for (const n of names) { try { await d.removeEntry(n); } catch (_) {} }
+  },
+  async put(file, p) {
+    const d = await this.open();
+    if (!d) return;
+    try {
+      const base = file.name.replace(/\.mp4$/, '');
+      let w = await (await d.getFileHandle(file.name, { create: true })).createWritable();
+      await w.write(file); await w.close();
+      w = await (await d.getFileHandle(base + '.json', { create: true })).createWritable();
+      await w.write(JSON.stringify({ name: file.name, i: p.i, len: p.len, total: S.total })); await w.close();
+    } catch (_) {}
+  },
+  async restore() {
+    const d = await this.open();
+    if (!d) return;
+    const metas = [];
+    for await (const [name, h] of d.entries()) {
+      if (!name.endsWith('.json')) continue;
+      try { metas.push(JSON.parse(await (await h.getFile()).text())); } catch (_) {}
+    }
+    metas.sort((x, y) => x.i - y.i);
+    for (const m of metas) {
+      try {
+        const f = await (await d.getFileHandle(m.name)).getFile();
+        S.total = m.total;
+        addResult(new File([f], m.name, { type: 'video/mp4' }), m, true);
+      } catch (_) {}
+    }
+  }
 };
 
 const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -194,8 +242,7 @@ $('#file').addEventListener('change', async e => {
   if (!f || S.busy || S.picking) { e.target.value = ''; return; }
   S.picking = true;
   if (S.url) URL.revokeObjectURL(S.url);
-  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = [];
-  $('#res').innerHTML = ''; clearReport(); say('');
+  clearReport(); say('');
   S.noMount = false; S.dur = 0; S.autoFps = 0; S.srcKbps = 0;
   $('#stage .frame').style.display = '';
   let file = f;
@@ -263,7 +310,8 @@ async function run(test) {
   clearReport();
   S.manual = Math.max(0, parseInt($('#kbIn').value, 10) || 0);
   if (S.manual > 100000) { S.manual = 100000; $('#kbIn').value = 100000; }
-  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = '';
+  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = ''; $('#clearRes').hidden = true;
+  await Store.clear();
   S.logs = [];
   const parts = test ? testJobs() : plan();
   drawTimeline(parts);
@@ -343,7 +391,7 @@ $('#cancel').addEventListener('click', () => {
   try { S.ff && S.ff.terminate(); } catch (_) {}
 });
 
-function addResult(f, p) {
+function addResult(f, p, restored) {
   const url = URL.createObjectURL(f);
   S.outUrls.push(url);
   const li = document.createElement('li');
@@ -369,6 +417,8 @@ function addResult(f, p) {
   a.href = url; a.download = f.name; a.textContent = t('save');
   acts.appendChild(a);
   $('#res').appendChild(li);
+  $('#clearRes').hidden = false;
+  if (!restored) Store.put(f, p);
 }
 
 const sheet = $('#sheet');
@@ -390,4 +440,10 @@ window.onLang = () => {
   if (S.dur && !S.busy) renderPlan();
 };
 initLang();
+Store.restore();
+$('#clearRes').addEventListener('click', async () => {
+  if (S.busy || !confirm(t('clearAsk'))) return;
+  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = ''; $('#clearRes').hidden = true;
+  await Store.clear();
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
