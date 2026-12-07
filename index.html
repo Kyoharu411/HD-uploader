@@ -50,8 +50,9 @@
     </div>
   </section>
 
+  <button class="cancel" id="doneBtn" type="button" hidden data-i="doneBtn"></button>
   <button class="cancel" id="clearRes" type="button" hidden data-i="clearRes"></button>
-  <ol class="res" id="res"></ol>
+  <ol id="res" hidden></ol>
 </main>
 
 <dialog class="sheet" id="sheet" aria-label="Settings">
@@ -92,6 +93,15 @@
       </fieldset>
 
       <fieldset>
+        <legend data-i="lgRes">Resolution</legend>
+        <div class="seg" id="resSeg">
+          <button type="button" data-v="1" aria-pressed="true" data-i="resUp">1080p (upscale)</button>
+          <button type="button" data-v="0" aria-pressed="false" data-i="resOrig">Original</button>
+        </div>
+        <p class="note" data-i="resNote"></p>
+      </fieldset>
+
+      <fieldset>
         <legend data-i="lgSeg">Cut every how many seconds</legend>
         <div class="seg" id="lenSeg">
           <button type="button" data-v="30" aria-pressed="true" data-i="secN" data-n="30">30 sec</button>
@@ -126,6 +136,33 @@
       <button type="button" class="langopt" data-lang="en" aria-pressed="false">English</button>
       <button type="button" class="langopt" data-lang="id" aria-pressed="false">Bahasa Indonesia</button>
       <button type="button" class="langopt" data-lang="ms" aria-pressed="false">Bahasa Melayu</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="doneDlg" aria-label="Results">
+  <div class="sheet-in">
+    <div class="sheet-head">
+      <b data-i="doneTitle">Done</b>
+      <button type="button" class="x" id="doneX" data-i="sheetClose">Close</button>
+    </div>
+    <div class="sheet-body">
+      <p class="note" id="doneNote" style="margin:0 0 16px"></p>
+      <ol class="res donelist" id="doneList"></ol>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="go" id="doneOk" data-i="sheetDone">Done</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="askDlg" aria-label="Confirm">
+  <div class="sheet-in">
+    <div class="sheet-head"><b data-i="clearRes">Delete saved results</b></div>
+    <p class="ask-body" id="askMsg"></p>
+    <div class="sheet-foot ask-foot">
+      <button type="button" class="cancel" id="askNo" data-i="askNo">Cancel</button>
+      <button type="button" class="go" id="askYes" data-i="askYes">Delete</button>
     </div>
   </div>
 </dialog>

@@ -1,7 +1,7 @@
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.9.8';
 const $ = s => document.querySelector(s);
 const S = {
-  file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, manual: 0, total: 1,
+  file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, up: 1, presetKb: 1, items: [], manual: 0, total: 1,
   drop: ['pick', 'dropInit'], noMount: false, picking: false, probing: false, busy: false, cancel: false,
   ff: null, cur: null, lvl: '', logs: [], outUrls: []
 };
@@ -64,11 +64,15 @@ const setDrop = (titleKey, hintKey, vars) => {
 };
 
 const errText = err => String((err && err.message) || err);
+const tlog = msg => {
+  if (!/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(location.hostname)) return;
+  try { fetch('/__log', { method: 'POST', body: '[' + new Date().toLocaleTimeString() + '] ' + msg }).catch(() => {}); } catch (_) {}
+};
 const unreadable = err => /NotReadable|could not be read/i.test(errText(err));
 const friendly = err => {
   const m = errText(err);
   if (unreadable(err)) return t('errUnread');
-  if (/memory|Aborted|out of bounds|allocation|RangeError/i.test(m)) return t('errMem');
+  if (/memory|Aborted|out of bounds|allocation|RangeError/i.test(m)) return t('errMem') + ' [' + m.replace(/\s+/g, ' ').slice(0, 160) + ']';
   if (/Failed to fetch|NetworkError|Load failed|failed to import|ffmpeg-core/i.test(m)) return t('errLoad');
   return t('errFail', { m });
 };
@@ -131,6 +135,8 @@ function bindSeg(id, key) {
     const b = e.target.closest('button');
     if (!b || S.busy) return;
     S[key] = +b.dataset.v;
+    if (key === 'target') S.presetKb = 1;
+    if (key === 'target' || key === 'seg') fillPreset();
     $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
     updateSummary();
     if (S.dur) renderPlan();
@@ -140,12 +146,44 @@ function updateSummary() {
   const kb = parseInt($('#kbIn').value, 10) || 0;
   $('#setSum').textContent = (S.fps ? S.fps + ' fps' : t('sumOrig')) + ' • ' + (S.good ? t('sumGood') : t('sumFast')) + ' • ' + (kb > 0 ? kb + ' kbps' : S.target + ' MB') + ' • ' + t('sumSec', { n: S.seg });
 }
-bindSeg('#fpsSeg', 'fps'); bindSeg('#lenSeg', 'seg'); bindSeg('#sizeSeg', 'target'); bindSeg('#qSeg', 'good');
+bindSeg('#fpsSeg', 'fps'); bindSeg('#lenSeg', 'seg'); bindSeg('#sizeSeg', 'target'); bindSeg('#qSeg', 'good'); bindSeg('#resSeg', 'up');
 
+const presetKb = () => Math.max(400, Math.min(100000, Math.floor(S.target * 8192 * 0.93 / S.seg) - 128));
+function fillPreset() {
+  if (!S.presetKb) return;
+  $('#kbIn').value = presetKb();
+  $('#sizeSeg').style.opacity = '1';
+}
 $('#kbIn').addEventListener('input', e => {
+  S.presetKb = 0;
   $('#sizeSeg').style.opacity = e.target.value.trim() ? '0.45' : '1';
   updateSummary();
 });
+
+fillPreset(); updateSummary();
+
+function ask(msg) {
+  return new Promise(res => {
+    const d = $('#askDlg');
+    $('#askMsg').textContent = msg;
+    const end = v => {
+      $('#askYes').onclick = $('#askNo').onclick = d.onclose = d.onclick = null;
+      if (d.open) d.close();
+      res(v);
+    };
+    $('#askYes').onclick = () => end(true);
+    $('#askNo').onclick = () => end(false);
+    d.onclose = () => end(false);
+    d.onclick = e => { if (e.target === d) end(false); };
+    d.showModal();
+  });
+}
+
+function openDone() {
+  if (!S.items.length) return;
+  $('#doneNote').textContent = t('done');
+  if (!$('#doneDlg').open) $('#doneDlg').showModal();
+}
 
 async function load() {
   if (S.ff) return S.ff;
@@ -217,6 +255,7 @@ function ready(info) {
   setDrop('file', 'changeVideo');
   $('#stage').hidden = false;
   $('#go').disabled = false;
+  fillPreset();
   updateSummary();
   renderPlan();
 }
@@ -266,6 +305,8 @@ $('#file').addEventListener('change', async e => {
 const levels = () => {
   const L = [
     { h: 1080, fps: S.fps ? (S.autoFps ? Math.min(S.fps, S.autoFps) : S.fps) : (S.autoFps || 30), q: S.good },
+    { h: 1080, fps: 30, q: S.good },
+    { h: 1080, fps: 30, q: 0 },
     { h: 720, fps: 30, q: 0 },
     { h: 540, fps: 30, q: 0 }
   ], seen = new Set();
@@ -276,8 +317,23 @@ const levels = () => {
 const filter = l => {
   const long = Math.round(l.h * 16 / 9 / 2) * 2;
   const sharp = l.q ? ',unsharp=5:5:0.55:5:5:0.0' : '';
-  return 'fps=' + l.fps + ",scale='min(iw,if(gt(iw,ih)," + long + ',' + l.h + "))':'min(ih,if(gt(iw,ih)," + l.h + ',' + long + "))':flags=lanczos:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" + sharp;
+  const grow = S.up && l.h === 1080;
+  const W = 'if(gt(iw,ih),' + long + ',' + l.h + ')', Hh = 'if(gt(iw,ih),' + l.h + ',' + long + ')';
+  const w = grow ? W : 'min(iw,' + W + ')', h = grow ? Hh : 'min(ih,' + Hh + ')';
+  return 'fps=' + l.fps + ",scale='" + w + "':'" + h + "':flags=lanczos:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" + sharp;
 };
+
+const audioArgs = () => S.audio === 'copy' ? ['-c:a', 'copy'] : S.audio === 'none' ? ['-an'] : ['-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2'];
+
+async function audioBroken(ff, src, p) {
+  try { await ff.exec(['-hide_banner', '-i', src.path]); } catch (_) {}
+  const info = S.logs.slice(-30).join('\n');
+  if (!/Audio:/.test(info)) return false;
+  S.aac = /Audio: aac/.test(info);
+  let code = 0;
+  try { code = await ff.exec(['-v', 'error', '-ss', String(p.start), '-i', src.path, '-t', String(p.len), '-vn', '-f', 'null', '-']); } catch (_) { code = 1; }
+  return code !== 0;
+}
 
 const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-ss', String(p.start), '-i', path, '-t', String(p.len),
@@ -297,8 +353,7 @@ const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-b:v', kb + 'k',
   '-maxrate', Math.round(kb * 1.08) + 'k',
   '-bufsize', Math.round(kb * 1.25) + 'k',
-  '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
-  '-movflags', '+faststart',
+  ...audioArgs(),
   name
 ]);
 
@@ -310,7 +365,7 @@ async function run(test) {
   clearReport();
   S.manual = Math.max(0, parseInt($('#kbIn').value, 10) || 0);
   if (S.manual > 100000) { S.manual = 100000; $('#kbIn').value = 100000; }
-  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = ''; $('#clearRes').hidden = true;
+  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#doneList').innerHTML = ''; $('#clearRes').hidden = true; $('#doneBtn').hidden = true; S.items = [];
   await Store.clear();
   S.logs = [];
   const parts = test ? testJobs() : plan();
@@ -331,8 +386,21 @@ async function run(test) {
             say(t(S.ff ? 'prep' : 'prepEngine'));
             ff = await load(); src = await attach(ff);
             await readSrcFps(ff, src); LV = levels();
+            if (S.autoFps) { const r = $('#mRes'); r.textContent = r.textContent.replace(/ • \d+ fps$/, '') + ' • ' + S.autoFps + ' fps'; }
+          }
+          if (!p.audioChecked) {
+            p.audioChecked = true;
+            S.audio = 'enc';
+            if (await audioBroken(ff, src, p)) {
+              S.audio = S.aac ? 'copy' : 'none';
+              if (typeof tlog === 'function') tlog('audio bermasalah, mode: ' + S.audio);
+              try { ff.terminate(); } catch (_) {}
+              S.ff = null; ff = null; src = null;
+              continue;
+            }
           }
           S.lvl = LV[lv].label;
+          tlog('mulai bagian ' + (p.i + 1) + ': ' + LV[lv].label + ', ' + kb + ' kbps');
           say(p.tag ? t('workingTest', { tag: p.tag, lvl: LV[lv].label, kb }) : t('working', { i: p.i + 1, n: parts.length, lvl: LV[lv].label, kb }));
           const code = await encode(ff, src.path, p, name, LV[lv], kb);
           if (code !== 0) throw new Error('Proses berhenti (kode ' + code + '). ' + S.logs.slice(-2).join(' '));
@@ -340,6 +408,14 @@ async function run(test) {
         } catch (err) {
           lastErr = err;
           if (S.cancel) throw err;
+          if (S.audio === 'enc' && /channel layout|reinitializing filters|auto_aresample/i.test(S.logs.slice(-14).join(' '))) {
+            S.audio = S.aac ? 'copy' : 'none';
+            if (typeof tlog === 'function') tlog('audio gagal di tengah jalan, mode: ' + S.audio);
+            try { ff && ff.terminate(); } catch (_) {}
+            S.ff = null; ff = null; src = null;
+            S.cur.style.setProperty('--p', '0%'); S.cur.firstChild.textContent = t('retryTag');
+            continue;
+          }
           if (unreadable(err) && !S.noMount) {
             S.noMount = true;
             try { ff && ff.terminate(); } catch (_) {}
@@ -348,9 +424,9 @@ async function run(test) {
             say(t('unreadRetry'));
             continue;
           }
-          if (lv + 1 >= LV.length) throw err;
+          if (lv + 1 >= LV.length || (S.manual > 0 && !S.presetKb)) throw err;
           try { ff && ff.terminate(); } catch (_) {}
-          S.ff = null; ff = null; src = null; lv++;
+          S.ff = null; ff = null; src = null; lv++; kb = Math.max(400, Math.round(kb * 0.7));
           S.cur.style.setProperty('--p', '0%'); S.cur.firstChild.textContent = t('retryTag');
           say(t('memDown', { lvl: LV[lv].label }));
         }
@@ -369,10 +445,11 @@ async function run(test) {
       S.cur.firstChild.textContent = t('doneTag');
       addResult(new File([data], name, { type: 'video/mp4' }), p);
     }
-    $('#res').scrollIntoView({ block: 'start' });
+    openDone();
     say(test ? t('doneTest') : lv ? t('doneDown', { lvl: LV[lv].label }) : t('done'));
   } catch (err) {
     console.error(err, S.logs);
+    tlog('ERROR AKHIR: ' + errText(err));
     if (S.cancel) say(t('cancelled'));
     else { say(friendly(err), true); showReport(err); }
     try { ff && ff.terminate(); } catch (_) {}
@@ -394,6 +471,7 @@ $('#cancel').addEventListener('click', () => {
 function addResult(f, p, restored) {
   const url = URL.createObjectURL(f);
   S.outUrls.push(url);
+  S.items.push({ f, p, url });
   const li = document.createElement('li');
   li.innerHTML = '<span class="count">' + String(p.i + 1).padStart(2, '0') + '/ ' + String(S.total).padStart(2, '0') + '</span><div class="frame"><video controls playsinline preload="metadata"></video></div>' +
     '<div class="row"><div><b></b><small>' + t('resChecking') + '</small></div><div class="acts"></div></div>';
@@ -416,8 +494,8 @@ function addResult(f, p, restored) {
   const a = document.createElement('a');
   a.href = url; a.download = f.name; a.textContent = t('save');
   acts.appendChild(a);
-  $('#res').appendChild(li);
-  $('#clearRes').hidden = false;
+  $('#doneList').appendChild(li);
+  $('#clearRes').hidden = false; $('#doneBtn').hidden = false;
   if (!restored) Store.put(f, p);
 }
 
@@ -441,9 +519,12 @@ window.onLang = () => {
 };
 initLang();
 Store.restore();
+$('#doneX').onclick = $('#doneOk').onclick = () => $('#doneDlg').close();
+$('#doneDlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#doneBtn').onclick = openDone;
 $('#clearRes').addEventListener('click', async () => {
-  if (S.busy || !confirm(t('clearAsk'))) return;
-  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#res').innerHTML = ''; $('#clearRes').hidden = true;
+  if (S.busy || !(await ask(t('clearAsk')))) return;
+  S.outUrls.forEach(URL.revokeObjectURL); S.outUrls = []; $('#doneList').innerHTML = ''; $('#clearRes').hidden = true; $('#doneBtn').hidden = true; S.items = [];
   await Store.clear();
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
