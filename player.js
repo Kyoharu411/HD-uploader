@@ -13,8 +13,9 @@
   const CROSS = 'M16 9l5 6M21 9l-5 6';
 
   let userMuted = false;
+  let loopOn = true;
   let dragging = false;
-  v.loop = true;
+  v.loop = false;
 
   const fmt = s => {
     s = isFinite(s) ? Math.floor(s) : 0;
@@ -53,13 +54,20 @@
   v.addEventListener('click', toggle);
 
   loopBtn.addEventListener('click', () => {
-    v.loop = !v.loop;
-    loopBtn.setAttribute('aria-pressed', v.loop);
+    loopOn = !loopOn;
+    loopBtn.setAttribute('aria-pressed', loopOn);
   });
 
   muteBtn.addEventListener('click', () => {
     userMuted = !userMuted;
     applyMute();
+  });
+
+  v.addEventListener('ended', async () => {
+    if (!loopOn) return;
+    v.currentTime = 0;
+    applyMute();
+    try { await v.play(); } catch (e) {}
   });
 
   seek.addEventListener('pointerdown', () => { dragging = true; });
