@@ -16,6 +16,7 @@
   let loopOn = true;
   let dragging = false;
   let fresh = false;
+  let restarting = false;
   v.loop = false;
 
   const fmt = s => {
@@ -44,10 +45,21 @@
     muteBtn.setAttribute('aria-pressed', userMuted);
   }
 
+  async function restart() {
+    const src = v.currentSrc;
+    if (!src) return;
+    restarting = true;
+    v.pause();
+    v.src = src;
+    v.load();
+    applyMute();
+    try { await v.play(); } catch (e) { restarting = false; }
+  }
+
   async function toggle() {
     if (!v.paused && !v.ended) { v.pause(); return; }
     applyMute();
-    if (v.ended) v.currentTime = 0;
+    if (v.ended) { await restart(); return; }
     try { await v.play(); } catch (e) {}
   }
 
@@ -64,14 +76,11 @@
     applyMute();
   });
 
-  v.addEventListener('ended', async () => {
-    if (!loopOn) return;
-    v.currentTime = 0;
-    applyMute();
-    try { await v.play(); } catch (e) {}
+  v.addEventListener('ended', () => {
+    if (loopOn) restart();
   });
 
-  v.addEventListener('loadstart', () => { fresh = true; });
+  v.addEventListener('loadstart', () => { fresh = !restarting; });
 
   ['loadstart', 'loadedmetadata', 'loadeddata', 'playing', 'volumechange'].forEach(e =>
     v.addEventListener(e, () => {
@@ -80,6 +89,7 @@
   );
 
   v.addEventListener('playing', () => {
+    restarting = false;
     if (!fresh) return;
     fresh = false;
     const t = v.currentTime;
