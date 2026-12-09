@@ -15,6 +15,7 @@
   let userMuted = false;
   let loopOn = true;
   let dragging = false;
+  let fresh = false;
   v.loop = false;
 
   const fmt = s => {
@@ -70,11 +71,29 @@
     try { await v.play(); } catch (e) {}
   });
 
+  v.addEventListener('loadstart', () => { fresh = true; });
+
   ['loadstart', 'loadedmetadata', 'loadeddata', 'playing', 'volumechange'].forEach(e =>
     v.addEventListener(e, () => {
       if (v.muted !== userMuted || v.volume !== 1) applyMute();
     })
   );
+
+  v.addEventListener('playing', () => {
+    if (!fresh) return;
+    fresh = false;
+    const t = v.currentTime;
+    v.pause();
+    applyMute();
+    v.currentTime = t;
+    v.play().catch(() => {});
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    applyMute();
+    if (!v.paused) v.currentTime = v.currentTime;
+  });
 
   seek.addEventListener('pointerdown', () => { dragging = true; });
   seek.addEventListener('pointerup', () => { dragging = false; });
