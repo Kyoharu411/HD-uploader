@@ -11,6 +11,7 @@
   const PAUSE = 'M7 5h4v14H7zM13 5h4v14h-4z';
   const WAVE = 'M16 8.5a5 5 0 0 1 0 7';
   const CROSS = 'M16 9l5 6M21 9l-5 6';
+  const EDGE = 0.25;
 
   let userMuted = false;
   let loopOn = true;
@@ -75,6 +76,11 @@
     userMuted = !userMuted;
     applyMute();
   });
+
+  setInterval(() => {
+    if (!loopOn || v.paused || dragging || !isFinite(v.duration) || v.duration < 1) return;
+    if (v.currentTime >= v.duration - EDGE) v.currentTime = 0;
+  }, 60);
 
   v.addEventListener('ended', () => {
     if (loopOn) restart();
