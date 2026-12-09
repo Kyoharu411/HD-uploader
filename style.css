@@ -125,3 +125,14 @@ body:has(dialog[open]){overflow:hidden}
 .pseek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:42px;border:var(--line);border-radius:0;background:var(--card)}
 .pseek::-moz-range-thumb{width:10px;height:38px;border:var(--line);border-radius:0;background:var(--card)}
 .ptime{flex:none;font-size:.72rem;font-weight:700;letter-spacing:.08em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.frame{position:relative}
+.frame .pc{position:absolute;left:0;right:0;bottom:0;margin:0;padding:8px;background:var(--bg);border-top:var(--line)}
+.frame .pbtn,.frame .pseek{height:40px;box-shadow:none}
+.frame .pbtn{width:40px}
+.frame .pseek::-webkit-slider-thumb{height:36px}
+.frame .pseek::-moz-range-thumb{height:32px}
+.frame .pc{gap:6px;padding:8px 6px}
+.frame .pbtn{width:38px;height:38px}
+.frame .pseek{height:38px}
+.frame .pseek::-webkit-slider-thumb{height:34px}
+.frame .ptime{font-size:.66rem;letter-spacing:.04em}
