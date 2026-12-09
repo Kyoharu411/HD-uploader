@@ -70,6 +70,12 @@
     try { await v.play(); } catch (e) {}
   });
 
+  ['loadstart', 'loadedmetadata', 'loadeddata', 'playing', 'volumechange'].forEach(e =>
+    v.addEventListener(e, () => {
+      if (v.muted !== userMuted || v.volume !== 1) applyMute();
+    })
+  );
+
   seek.addEventListener('pointerdown', () => { dragging = true; });
   seek.addEventListener('pointerup', () => { dragging = false; });
   seek.addEventListener('input', () => {
