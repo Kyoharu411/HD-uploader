@@ -79,7 +79,7 @@
 
   setInterval(() => {
     if (!loopOn || v.paused || dragging || !isFinite(v.duration) || v.duration < 1) return;
-    if (v.currentTime >= v.duration - EDGE) v.currentTime = 0.05;
+    if (v.currentTime >= v.duration - EDGE) v.currentTime = 0;
   }, 60);
 
   v.addEventListener('ended', () => {
