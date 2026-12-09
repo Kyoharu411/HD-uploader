@@ -25,8 +25,16 @@
   </label>
 
   <section id="stage" hidden>
-    <div class="frame"><video id="pv" controls playsinline preload="metadata"></video></div>
+    <div class="frame"><video id="pv" playsinline preload="metadata"></video></div>
 
+    <div class="pc">
+      <button class="pbtn" id="pBtn" type="button" aria-pressed="false" aria-label="Play / Pause">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+      </button>
+      <input class="pseek" id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+      <span class="ptime" id="pTime">0:00 / 0:00</span>
+    </div>
+    
     <dl class="meta">
       <div><dt data-i="dDur">Duration</dt><dd id="mDur"></dd></div>
       <div><dt data-i="dRes">Resolution</dt><dd id="mRes"></dd></div>
