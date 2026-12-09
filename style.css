@@ -136,3 +136,9 @@ body:has(dialog[open]){overflow:hidden}
 .frame .pseek{height:38px}
 .frame .pseek::-webkit-slider-thumb{height:34px}
 .frame .ptime{font-size:.66rem;letter-spacing:.04em}
+.frame .pc{position:absolute;left:0;right:0;bottom:0;margin:0;padding:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg);color:var(--ink);border-top:var(--line)}
+.frame .pseek{order:-1;flex:1 0 100%;width:100%;height:32px;box-shadow:none}
+.frame .pseek::-webkit-slider-thumb{height:28px}
+.frame .pseek::-moz-range-thumb{height:24px}
+.frame .pbtn{flex:none;width:44px;height:44px;box-shadow:none}
+.frame .ptime{flex:1;min-width:0;text-align:center;color:var(--ink);font-size:.72rem;letter-spacing:.06em}
