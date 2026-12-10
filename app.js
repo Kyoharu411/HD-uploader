@@ -1,7 +1,7 @@
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 const $ = s => document.querySelector(s);
 const S = {
-  file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, up: 1, clear: 1, noClear: false, presetKb: 1, items: [], manual: 0, total: 1,
+  file: null, url: null, dur: 0, fps: 30, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, up: 1, clear: 0, noClear: false, presetKb: 1, items: [], manual: 0, total: 1,
   drop: ['pick', 'dropInit'], noMount: false, picking: false, probing: false, busy: false, cancel: false,
   ff: null, cur: null, lvl: '', logs: [], outUrls: []
 };
@@ -337,18 +337,12 @@ async function audioBroken(ff, src, p) {
   return code !== 0;
 }
 
-// Klip tes tetap bitrate rata biar bisa dibandingin. Selain itu CRF dengan batas atas:
-// kualitas stabil antar adegan, ukuran nggak lewat target.
-const rateArgs = (p, lvl, kb) => p.kb
-  ? ['-b:v', kb + 'k', '-maxrate', Math.round(kb * 1.08) + 'k', '-bufsize', Math.round(kb * 1.25) + 'k']
-  : ['-crf', lvl.q ? '20' : '22', '-maxrate', kb + 'k', '-bufsize', kb * 2 + 'k'];
-
 const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-ss', String(p.start), '-i', path, '-t', String(p.len),
   '-vf', filter(lvl),
   '-map_metadata', '-1',
   '-c:v', 'libx264',
-  '-preset', lvl.q ? 'faster' : 'superfast',
+  '-preset', lvl.q ? 'veryfast' : 'superfast',
   '-profile:v', 'high',
   '-level:v', kb > 20000 ? '5.1' : lvl.fps > 30 ? '4.2' : '4.0',
   '-g', String(lvl.fps * 2),
@@ -358,7 +352,9 @@ const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-psy-rd', '1.0:0.15',
   '-pix_fmt', 'yuv420p',
   '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
-  ...rateArgs(p, lvl, kb),
+  '-b:v', kb + 'k',
+  '-maxrate', Math.round(kb * 1.08) + 'k',
+  '-bufsize', Math.round(kb * 1.25) + 'k',
   ...audioArgs(),
   name
 ]);
