@@ -1,7 +1,7 @@
-const APP_VERSION = '1.9.8';
+const APP_VERSION = '1.10.0';
 const $ = s => document.querySelector(s);
 const S = {
-  file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, up: 1, presetKb: 1, items: [], manual: 0, total: 1,
+  file: null, url: null, dur: 0, fps: 0, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, up: 1, clear: 1, noClear: false, presetKb: 1, items: [], manual: 0, total: 1,
   drop: ['pick', 'dropInit'], noMount: false, picking: false, probing: false, busy: false, cancel: false,
   ff: null, cur: null, lvl: '', logs: [], outUrls: []
 };
@@ -88,7 +88,7 @@ function showReport(err) {
       'SW HD v' + APP_VERSION,
       'Browser: ' + navigator.userAgent,
       'Video: ' + (S.file ? mb(S.file.size) + ', ' + fmt(S.dur) : '-'),
-      'Settings: ' + (S.fps || 'auto') + 'fps, cut ' + S.seg + 's, target ' + S.target + 'MB, manual ' + (S.manual || '-') + ', mode ' + (S.good ? 'best' : 'fast') + ', lang ' + LANG,
+      'Settings: ' + (S.fps || 'auto') + 'fps, cut ' + S.seg + 's, target ' + S.target + 'MB, manual ' + (S.manual || '-') + ', mode ' + (S.good ? 'best' : 'fast') + ', clear ' + (S.clear ? (S.noClear ? 'unsupported' : 'on') : 'off') + ', lang ' + LANG,
       'Level: ' + (S.lvl || '-'),
       'Error: ' + errText(err),
       'Log: ' + S.logs.slice(-12).join(' | ')
@@ -144,9 +144,9 @@ function bindSeg(id, key) {
 }
 function updateSummary() {
   const kb = parseInt($('#kbIn').value, 10) || 0;
-  $('#setSum').textContent = (S.fps ? S.fps + ' fps' : t('sumOrig')) + ' • ' + (S.good ? t('sumGood') : t('sumFast')) + ' • ' + (kb > 0 ? kb + ' kbps' : S.target + ' MB') + ' • ' + t('sumSec', { n: S.seg });
+  $('#setSum').textContent = (S.fps ? S.fps + ' fps' : t('sumOrig')) + ' • ' + (S.good ? t('sumGood') : t('sumFast')) + ' • ' + (kb > 0 ? kb + ' kbps' : S.target + ' MB') + ' • ' + t('sumSec', { n: S.seg }) + (S.clear ? ' • ' + t('sumClear') : '');
 }
-bindSeg('#fpsSeg', 'fps'); bindSeg('#lenSeg', 'seg'); bindSeg('#sizeSeg', 'target'); bindSeg('#qSeg', 'good'); bindSeg('#resSeg', 'up');
+bindSeg('#fpsSeg', 'fps'); bindSeg('#lenSeg', 'seg'); bindSeg('#sizeSeg', 'target'); bindSeg('#qSeg', 'good'); bindSeg('#resSeg', 'up'); bindSeg('#clearSeg', 'clear');
 
 const presetKb = () => Math.max(400, Math.min(100000, Math.floor(S.target * 8192 * 0.93 / S.seg) - 128));
 function fillPreset() {
@@ -316,11 +316,13 @@ const levels = () => {
 
 const filter = l => {
   const long = Math.round(l.h * 16 / 9 / 2) * 2;
-  const sharp = l.q ? ',unsharp=5:5:0.55:5:5:0.0' : '';
+  const clear = S.clear && !S.noClear;
+  const clean = clear ? ',hqdn3d=1.5:1.5:6:6' : '';
+  const sharp = clear ? ',cas=0.4' : l.q ? ',unsharp=5:5:0.55:5:5:0.0' : '';
   const grow = S.up && l.h === 1080;
   const W = 'if(gt(iw,ih),' + long + ',' + l.h + ')', Hh = 'if(gt(iw,ih),' + l.h + ',' + long + ')';
   const w = grow ? W : 'min(iw,' + W + ')', h = grow ? Hh : 'min(ih,' + Hh + ')';
-  return 'fps=' + l.fps + ",scale='" + w + "':'" + h + "':flags=lanczos:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" + sharp;
+  return 'fps=' + l.fps + clean + ",scale='" + w + "':'" + h + "':flags=lanczos:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" + sharp;
 };
 
 const audioArgs = () => S.audio === 'copy' ? ['-c:a', 'copy'] : S.audio === 'none' ? ['-an'] : ['-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2'];
@@ -335,12 +337,18 @@ async function audioBroken(ff, src, p) {
   return code !== 0;
 }
 
+// Klip tes tetap bitrate rata biar bisa dibandingin. Selain itu CRF dengan batas atas:
+// kualitas stabil antar adegan, ukuran nggak lewat target.
+const rateArgs = (p, lvl, kb) => p.kb
+  ? ['-b:v', kb + 'k', '-maxrate', Math.round(kb * 1.08) + 'k', '-bufsize', Math.round(kb * 1.25) + 'k']
+  : ['-crf', lvl.q ? '20' : '22', '-maxrate', kb + 'k', '-bufsize', kb * 2 + 'k'];
+
 const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-ss', String(p.start), '-i', path, '-t', String(p.len),
   '-vf', filter(lvl),
   '-map_metadata', '-1',
   '-c:v', 'libx264',
-  '-preset', lvl.q ? 'veryfast' : 'superfast',
+  '-preset', lvl.q ? 'faster' : 'superfast',
   '-profile:v', 'high',
   '-level:v', kb > 20000 ? '5.1' : lvl.fps > 30 ? '4.2' : '4.0',
   '-g', String(lvl.fps * 2),
@@ -350,9 +358,7 @@ const encode = (ff, path, p, name, lvl, kb) => ff.exec([
   '-psy-rd', '1.0:0.15',
   '-pix_fmt', 'yuv420p',
   '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
-  '-b:v', kb + 'k',
-  '-maxrate', Math.round(kb * 1.08) + 'k',
-  '-bufsize', Math.round(kb * 1.25) + 'k',
+  ...rateArgs(p, lvl, kb),
   ...audioArgs(),
   name
 ]);
@@ -411,6 +417,14 @@ async function run(test) {
           if (S.audio === 'enc' && /channel layout|reinitializing filters|auto_aresample/i.test(S.logs.slice(-14).join(' '))) {
             S.audio = S.aac ? 'copy' : 'none';
             if (typeof tlog === 'function') tlog('audio gagal di tengah jalan, mode: ' + S.audio);
+            try { ff && ff.terminate(); } catch (_) {}
+            S.ff = null; ff = null; src = null;
+            S.cur.style.setProperty('--p', '0%'); S.cur.firstChild.textContent = t('retryTag');
+            continue;
+          }
+          if (S.clear && !S.noClear && /No such filter|hqdn3d|cas/i.test(S.logs.slice(-14).join(' '))) {
+            S.noClear = true;
+            if (typeof tlog === 'function') tlog('filter jernihkan tidak didukung, lanjut tanpa filter');
             try { ff && ff.terminate(); } catch (_) {}
             S.ff = null; ff = null; src = null;
             S.cur.style.setProperty('--p', '0%'); S.cur.firstChild.textContent = t('retryTag');
