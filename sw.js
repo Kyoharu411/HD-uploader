@@ -1,5 +1,5 @@
-const C = 'sw-hd-v46';
-const A = ['./','index.html','style.css','app.js','manifest.json','lib/ffmpeg.js','lib/814.ffmpeg.js','lib/util.js','lib/ffmpeg-core.js','lib/ffmpeg-core.wasm'];
+const C = 'sw-hd-v47';
+const A = ['./','index.html','css/style.css','js/i18n.js','js/app.js','js/player.js','manifest.json','icons/icon-192.png','lib/ffmpeg.js','lib/814.ffmpeg.js','lib/util.js','lib/ffmpeg-core.js','lib/ffmpeg-core.wasm'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(C).then(c => c.addAll(A)).then(() => self.skipWaiting())

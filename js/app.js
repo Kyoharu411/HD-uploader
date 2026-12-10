@@ -1,4 +1,4 @@
-const APP_VERSION = '1.10.1';
+const APP_VERSION = '1.10.2';
 const $ = s => document.querySelector(s);
 const S = {
   file: null, url: null, dur: 0, fps: 30, autoFps: 0, srcKbps: 0, seg: 30, target: 15, good: 1, up: 1, clear: 0, noClear: false, presetKb: 1, items: [], manual: 0, total: 1,
